@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
-import 'models.dart';
-import 'scoring.dart';
-import 'session_screen.dart';
+import 'home_screen.dart';
 import 'state.dart';
+import 'storage.dart';
 
 void main() => runApp(const MoraqabaApp());
 
@@ -16,16 +15,12 @@ class MoraqabaApp extends StatefulWidget {
 }
 
 class _MoraqabaAppState extends State<MoraqabaApp> {
-  late final AppState state;
+  late final AppState state = AppState(storage: Storage());
 
   @override
   void initState() {
     super.initState();
-    state = AppState(
-      students: _demoStudents(),
-      criteria: defaultCriteria,
-      session: ClassSession(DateTime.now(), 1),
-    );
+    state.load();
   }
 
   @override
@@ -40,31 +35,8 @@ class _MoraqabaAppState extends State<MoraqabaApp> {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      theme: ThemeData(
-        useMaterial3: true,
-        colorSchemeSeed: Colors.teal,
-      ),
-      home: SessionScreen(state: state),
+      theme: ThemeData(useMaterial3: true, colorSchemeSeed: Colors.teal),
+      home: HomeScreen(state: state),
     );
   }
-}
-
-List<Student> _demoStudents() {
-  const last = [
-    'بن علي', 'حداد', 'مرابط', 'سعدي', 'قاسمي',
-    'عمراني', 'بوزيد', 'تواتي', 'شريف', 'لعرابي',
-  ];
-  const first = [
-    'أحمد', 'إيمان', 'بلال', 'جميلة', 'حمزة',
-    'خديجة', 'رياض', 'سلمى', 'ياسين', 'نور',
-  ];
-  return List.generate(45, (i) {
-    return Student(
-      number: i + 1,
-      lastName: last[i % last.length],
-      firstName: first[(i * 3 + i ~/ 10) % first.length],
-      absenceExcused: i == 4, // مثال لحالة خاصة
-      note: i == 4 ? 'شهادة طبية' : null,
-    );
-  });
 }

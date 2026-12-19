@@ -4,11 +4,14 @@ import 'models.dart';
 import 'points_screen.dart';
 import 'scoring.dart';
 import 'state.dart';
+import 'student_card_screen.dart';
+import 'students_screen.dart';
 
 class SessionScreen extends StatefulWidget {
-  const SessionScreen({super.key, required this.state});
+  const SessionScreen({super.key, required this.state, required this.cls});
 
   final AppState state;
+  final SchoolClass cls;
 
   @override
   State<SessionScreen> createState() => _SessionScreenState();
@@ -18,14 +21,15 @@ class _SessionScreenState extends State<SessionScreen> {
   int _selected = 0;
 
   static const _hints = {
-    'absence': 'الكل حاضر. اضغط على الغائب، وضغطة ثانية تلغي التسجيل.',
+    'absence': 'الكل حاضر. اضغط على الغائب. ضغطة مطولة: بطاقة التلميذ (للتبرير).',
     'participation': 'كل ضغطة تضيف 0.5، وضغطة مطولة تنقص.',
-    'behavior': 'اضغط على من أساء التصرف (خصم 0.5).',
-    'supplies': 'اضغط على من نسي أدواته (خصم 0.5).',
-    'lessons': 'اضغط على من لم يكتب الدرس (خصم 0.5).',
+    'behavior': 'اضغط على من أساء التصرف (خصم 0.5). ضغطة مطولة: بطاقة التلميذ.',
+    'supplies': 'اضغط على من نسي أدواته (خصم 0.5). ضغطة مطولة: بطاقة التلميذ.',
+    'lessons': 'اضغط على من لم يكتب الدرس (خصم 0.5). ضغطة مطولة: بطاقة التلميذ.',
   };
 
   AppState get s => widget.state;
+  SchoolClass get cls => widget.cls;
 
   List<Criterion> get _sessionCriteria =>
       s.criteria.where((c) => c.kind != CriterionKind.graded).toList();
@@ -38,13 +42,22 @@ class _SessionScreenState extends State<SessionScreen> {
       lastDate: DateTime(2100),
     );
     if (picked != null) {
-      s.setSession(ClassSession(picked, s.session.period));
+      s.setSession(ClassSession(
+        DateTime(picked.year, picked.month, picked.day),
+        s.session.period,
+      ));
     }
   }
 
   void _changePeriod(int delta) {
     final p = (s.session.period + delta).clamp(1, 10);
     s.setSession(ClassSession(s.session.date, p));
+  }
+
+  void _openStudents() {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => StudentsScreen(state: s, cls: cls),
+    ));
   }
 
   @override
@@ -54,27 +67,48 @@ class _SessionScreenState extends State<SessionScreen> {
       builder: (context, _) {
         final criteria = _sessionCriteria;
         final c = criteria[_selected];
+        final students = cls.group(s.group);
         return Scaffold(
           appBar: AppBar(
-            title: const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('القسم 3 متوسط 2', style: TextStyle(fontSize: 16)),
-                Text('الرياضيات', style: TextStyle(fontSize: 12)),
-              ],
-            ),
+            title: Text(cls.name, style: const TextStyle(fontSize: 18)),
             actions: [
+              IconButton(
+                tooltip: 'التلاميذ',
+                icon: const Icon(Icons.people_outline),
+                onPressed: _openStudents,
+              ),
               IconButton(
                 tooltip: 'النقاط الشهرية',
                 icon: const Icon(Icons.table_chart_outlined),
                 onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => PointsScreen(state: s)),
+                  MaterialPageRoute(
+                    builder: (_) => PointsScreen(state: s, cls: cls),
+                  ),
                 ),
               ),
             ],
           ),
           body: Column(
             children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: SegmentedButton<int>(
+                    showSelectedIcon: false,
+                    segments: [
+                      ButtonSegment(
+                          value: 1,
+                          label: Text('فوج 1 (${cls.group(1).length})')),
+                      ButtonSegment(
+                          value: 2,
+                          label: Text('فوج 2 (${cls.group(2).length})')),
+                    ],
+                    selected: {s.group},
+                    onSelectionChanged: (v) => s.setGroup(v.first),
+                  ),
+                ),
+              ),
               _sessionBar(),
               _criteriaChips(criteria),
               Padding(
@@ -88,19 +122,35 @@ class _SessionScreenState extends State<SessionScreen> {
                 ),
               ),
               Expanded(
-                child: GridView.builder(
-                  padding: const EdgeInsets.all(8),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 4,
-                    mainAxisSpacing: 6,
-                    crossAxisSpacing: 6,
-                    childAspectRatio: 1.15,
-                  ),
-                  itemCount: s.students.length,
-                  itemBuilder: (_, i) => _tile(s.students[i], c),
-                ),
+                child: students.isEmpty
+                    ? Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text('لا يوجد تلاميذ في هذا الفوج'),
+                            const SizedBox(height: 8),
+                            FilledButton.tonal(
+                              onPressed: _openStudents,
+                              child: const Text('إضافة تلاميذ'),
+                            ),
+                          ],
+                        ),
+                      )
+                    : GridView.builder(
+                        padding: const EdgeInsets.all(8),
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 4,
+                          mainAxisSpacing: 6,
+                          crossAxisSpacing: 6,
+                          childAspectRatio: 1.15,
+                        ),
+                        itemCount: students.length,
+                        itemBuilder: (_, i) =>
+                            _tile(context, students[i], i + 1, c),
+                      ),
               ),
-              _bottomBar(c),
+              _bottomBar(c, students),
             ],
           ),
         );
@@ -150,10 +200,11 @@ class _SessionScreenState extends State<SessionScreen> {
     );
   }
 
-  Widget _tile(Student st, Criterion c) {
-    final count = s.countInSession(st, c);
-    final excused = s.excusedInSession(st, c);
+  Widget _tile(BuildContext context, Student st, int number, Criterion c) {
+    final count = s.countInSession(cls, st, c);
+    final excused = s.excusedInSession(cls, st, c);
     final score = s.scoreOf(
+      cls,
       st,
       c,
       year: s.session.date.year,
@@ -186,13 +237,20 @@ class _SessionScreenState extends State<SessionScreen> {
         borderRadius: BorderRadius.circular(8),
         onTap: () {
           if (c.kind == CriterionKind.add) {
-            s.addOne(st, c);
+            s.addOne(cls, st, c);
           } else {
-            s.toggle(st, c);
+            s.toggle(cls, st, c);
           }
         },
         onLongPress: () {
-          if (c.kind == CriterionKind.add) s.removeOne(st, c);
+          if (c.kind == CriterionKind.add) {
+            s.removeOne(cls, st, c);
+          } else {
+            Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) =>
+                  StudentCardScreen(state: s, cls: cls, student: st),
+            ));
+          }
         },
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
@@ -202,10 +260,7 @@ class _SessionScreenState extends State<SessionScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('${st.number}',
-                      style: TextStyle(fontSize: 11, color: fg)),
-                  if (st.absenceExcused && c.key == 'absence')
-                    Icon(Icons.shield_outlined, size: 12, color: fg),
+                  Text('$number', style: TextStyle(fontSize: 11, color: fg)),
                   Text(
                     c.kind == CriterionKind.add && count > 0
                         ? '+$count'
@@ -234,10 +289,10 @@ class _SessionScreenState extends State<SessionScreen> {
     );
   }
 
-  Widget _bottomBar(Criterion c) {
+  Widget _bottomBar(Criterion c, List<Student> students) {
     final text = c.kind == CriterionKind.add
-        ? 'مجموع المشاركات: ${s.totalInSession(c)} · مشاركون: ${s.studentsWithEvent(c)}'
-        : '${c.name}: ${s.studentsWithEvent(c)} من ${s.students.length}';
+        ? 'مجموع المشاركات: ${s.totalInSession(cls, students, c)} · مشاركون: ${s.studentsWithEvent(cls, students, c)}'
+        : '${c.name}: ${s.studentsWithEvent(cls, students, c)} من ${students.length}';
     return SafeArea(
       top: false,
       child: Container(

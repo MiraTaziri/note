@@ -21,7 +21,7 @@ String fmt(double v) =>
 String fmtDate(DateTime d) =>
     '${d.year}/${d.month.toString().padLeft(2, '0')}/${d.day.toString().padLeft(2, '0')}';
 
-/// نقطة معيار لتلميذ في شهر معين، انطلاقا من عدد الأحداث المسجلة.
+/// نقطة معيار لتلميذ في شهر معين، انطلاقا من الأحداث المسجلة.
 double computeScore(
   Criterion c,
   Iterable<ScoreEvent> events, {

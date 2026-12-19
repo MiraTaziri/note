@@ -1,7 +1,3 @@
-/// أنواع المعايير:
-/// deduct: يبدأ من الحد الأقصى وكل حالة تخصم (غياب، سلوك، أدوات، دروس)
-/// add: يبدأ من 0 وكل حالة تضيف (المشاركة)
-/// graded: يحدده الأستاذ يدويا (التطبيقات)
 enum CriterionKind { deduct, add, graded }
 
 class Criterion {
@@ -14,24 +10,43 @@ class Criterion {
   final double step;
 }
 
+String _dateStr(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
 class Student {
-  const Student({
-    required this.number,
+  Student({
+    required this.id,
     required this.lastName,
     required this.firstName,
-    this.absenceExcused = false,
-    this.note,
+    required this.group,
   });
 
-  final int number;
-  final String lastName;
-  final String firstName;
+  final String id;
+  String lastName;
+  String firstName;
 
-  /// حالة خاصة: غياباته لا تُخصم (مثلا شهادة طبية)
-  final bool absenceExcused;
-  final String? note;
+  /// الفوج: 1 أو 2
+  int group;
 
   String get fullName => '$lastName $firstName';
+
+  Map<String, dynamic> toJson() =>
+      {'id': id, 'l': lastName, 'f': firstName, 'g': group};
+
+  factory Student.fromJson(Map<String, dynamic> j) => Student(
+        id: j['id'] as String,
+        lastName: j['l'] as String,
+        firstName: j['f'] as String,
+        group: j['g'] as int,
+      );
+}
+
+String _norm(String s) => s.replaceAll(' ', '').toLowerCase();
+
+/// الترتيب الأبجدي: اللقب ثم الاسم
+int compareStudents(Student a, Student b) {
+  final c = _norm(a.lastName).compareTo(_norm(b.lastName));
+  return c != 0 ? c : _norm(a.firstName).compareTo(_norm(b.firstName));
 }
 
 /// حصة = تاريخ + رقم الحصة في اليوم
@@ -45,17 +60,83 @@ class ClassSession {
 }
 
 class ScoreEvent {
-  const ScoreEvent({
-    required this.studentNumber,
+  ScoreEvent({
+    required this.studentId,
     required this.criterionKey,
-    required this.session,
+    required this.date,
+    required this.period,
     this.excused = false,
   });
 
-  final int studentNumber;
+  final String studentId;
   final String criterionKey;
-  final ClassSession session;
+  final DateTime date;
+  final int period;
 
-  /// غياب مبرَّر: يُسجَّل لكنه لا يُخصم
-  final bool excused;
+  /// غياب مبرَّر: يبقى مسجلا لكنه لا يُخصم
+  bool excused;
+
+  String get sessionKey => '${date.year}-${date.month}-${date.day}#$period';
+
+  Map<String, dynamic> toJson() => {
+        's': studentId,
+        'c': criterionKey,
+        'd': _dateStr(date),
+        'p': period,
+        if (excused) 'x': true,
+      };
+
+  factory ScoreEvent.fromJson(Map<String, dynamic> j) => ScoreEvent(
+        studentId: j['s'] as String,
+        criterionKey: j['c'] as String,
+        date: DateTime.parse(j['d'] as String),
+        period: j['p'] as int,
+        excused: (j['x'] as bool?) ?? false,
+      );
+}
+
+class SchoolClass {
+  SchoolClass({
+    required this.id,
+    required this.name,
+    List<Student>? students,
+    List<ScoreEvent>? events,
+    Map<String, double>? graded,
+  })  : students = students ?? [],
+        events = events ?? [],
+        graded = graded ?? {};
+
+  final String id;
+  String name;
+  final List<Student> students;
+  final List<ScoreEvent> events;
+  final Map<String, double> graded;
+
+  /// تلاميذ فوج واحد بالترتيب الأبجدي
+  List<Student> group(int g) =>
+      (students.where((s) => s.group == g).toList()..sort(compareStudents));
+
+  /// كل تلاميذ القسم بالترتيب الأبجدي
+  List<Student> get sortedAll => (students.toList()..sort(compareStudents));
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'students': students.map((s) => s.toJson()).toList(),
+        'events': events.map((e) => e.toJson()).toList(),
+        'graded': graded,
+      };
+
+  factory SchoolClass.fromJson(Map<String, dynamic> j) => SchoolClass(
+        id: j['id'] as String,
+        name: j['name'] as String,
+        students: (j['students'] as List)
+            .map((e) => Student.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        events: (j['events'] as List)
+            .map((e) => ScoreEvent.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        graded: (j['graded'] as Map)
+            .map((k, v) => MapEntry(k as String, (v as num).toDouble())),
+      );
 }
