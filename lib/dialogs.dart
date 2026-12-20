@@ -1,5 +1,11 @@
 import 'package:flutter/material.dart';
 
+void snack(BuildContext context, String message) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
+}
+
 Future<String?> askText(
   BuildContext context, {
   required String title,

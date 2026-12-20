@@ -1,6 +1,6 @@
 import 'models.dart';
 
-/// المعايير الافتراضية: المجموع 20
+/// المعايير الافتراضية: المجموع 20 (الأوزان قابلة للتعديل من صفحة الأستاذ)
 const defaultCriteria = <Criterion>[
   Criterion('absence', 'الحضور', 5, CriterionKind.deduct),
   Criterion('participation', 'المشاركة', 3, CriterionKind.add),
@@ -14,6 +14,20 @@ const monthNames = [
   'جانفي', 'فيفري', 'مارس', 'أفريل', 'ماي', 'جوان',
   'جويلية', 'أوت', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر',
 ];
+
+/// مفاتيح DateTime.weekday
+const weekdayNames = {
+  6: 'السبت',
+  7: 'الأحد',
+  1: 'الإثنين',
+  2: 'الثلاثاء',
+  3: 'الأربعاء',
+  4: 'الخميس',
+  5: 'الجمعة',
+};
+
+/// ترتيب الأسبوع: يبدأ بالسبت
+const weekdayOrder = [6, 7, 1, 2, 3, 4, 5];
 
 String fmt(double v) =>
     v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);

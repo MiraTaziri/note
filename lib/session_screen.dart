@@ -1,8 +1,14 @@
 import 'package:flutter/material.dart';
 
+import 'absences_screen.dart';
+import 'applications_screen.dart';
+import 'dialogs.dart';
+import 'excel_export.dart';
+import 'excel_import.dart';
 import 'models.dart';
 import 'points_screen.dart';
 import 'scoring.dart';
+import 'special_cases_screen.dart';
 import 'state.dart';
 import 'student_card_screen.dart';
 import 'students_screen.dart';
@@ -34,6 +40,9 @@ class _SessionScreenState extends State<SessionScreen> {
   List<Criterion> get _sessionCriteria =>
       s.criteria.where((c) => c.kind != CriterionKind.graded).toList();
 
+  void _push(Widget w) =>
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => w));
+
   Future<void> _pickDate() async {
     final picked = await showDatePicker(
       context: context,
@@ -54,10 +63,21 @@ class _SessionScreenState extends State<SessionScreen> {
     s.setSession(ClassSession(s.session.date, p));
   }
 
-  void _openStudents() {
-    Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => StudentsScreen(state: s, cls: cls),
-    ));
+  Future<void> _menu(String v) async {
+    switch (v) {
+      case 'calendar':
+        _push(AbsencesScreen(state: s, cls: cls));
+      case 'apps':
+        _push(ApplicationsScreen(state: s, cls: cls));
+      case 'special':
+        _push(SpecialCasesScreen(state: s, cls: cls));
+      case 'import':
+        await runImport(context, s, target: cls);
+      case 'export':
+        final d = s.session.date;
+        final ok = await exportClasses(s, [cls], d.year, d.month);
+        if (!ok && mounted) snack(context, 'لا يوجد تلاميذ للتصدير');
+    }
   }
 
   @override
@@ -75,16 +95,23 @@ class _SessionScreenState extends State<SessionScreen> {
               IconButton(
                 tooltip: 'التلاميذ',
                 icon: const Icon(Icons.people_outline),
-                onPressed: _openStudents,
+                onPressed: () => _push(StudentsScreen(state: s, cls: cls)),
               ),
               IconButton(
                 tooltip: 'النقاط الشهرية',
                 icon: const Icon(Icons.table_chart_outlined),
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => PointsScreen(state: s, cls: cls),
-                  ),
-                ),
+                onPressed: () => _push(PointsScreen(state: s, cls: cls)),
+              ),
+              PopupMenuButton<String>(
+                onSelected: _menu,
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'calendar', child: Text('تقويم الغيابات')),
+                  PopupMenuItem(value: 'apps', child: Text('نقاط التطبيقات')),
+                  PopupMenuItem(value: 'special', child: Text('الحالات الخاصة')),
+                  PopupMenuItem(
+                      value: 'import', child: Text('استيراد تلاميذ (Excel)')),
+                  PopupMenuItem(value: 'export', child: Text('تصدير هذا القسم')),
+                ],
               ),
             ],
           ),
@@ -130,7 +157,8 @@ class _SessionScreenState extends State<SessionScreen> {
                             const Text('لا يوجد تلاميذ في هذا الفوج'),
                             const SizedBox(height: 8),
                             FilledButton.tonal(
-                              onPressed: _openStudents,
+                              onPressed: () =>
+                                  _push(StudentsScreen(state: s, cls: cls)),
                               child: const Text('إضافة تلاميذ'),
                             ),
                           ],
@@ -246,10 +274,7 @@ class _SessionScreenState extends State<SessionScreen> {
           if (c.kind == CriterionKind.add) {
             s.removeOne(cls, st, c);
           } else {
-            Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) =>
-                  StudentCardScreen(state: s, cls: cls, student: st),
-            ));
+            _push(StudentCardScreen(state: s, cls: cls, student: st));
           }
         },
         child: Padding(

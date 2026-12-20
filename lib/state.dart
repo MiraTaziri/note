@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 
 import 'models.dart';
@@ -14,7 +16,13 @@ class AppState extends ChangeNotifier {
 
   final Storage? storage;
   final List<SchoolClass> classes = [];
-  final List<Criterion> criteria = defaultCriteria;
+  final List<Slot> timetable = [];
+  List<Criterion> criteria = List<Criterion>.of(defaultCriteria);
+
+  String teacherName = '';
+  String school = '';
+  String subject = '';
+  String schoolYear = '';
 
   bool loaded = false;
   int group = 1;
@@ -31,6 +39,44 @@ class AppState extends ChangeNotifier {
     _queue = _queue.then((_) => st.save(c)).catchError((_) {});
   }
 
+  void _persistSettings() {
+    final st = storage;
+    if (st == null) return;
+    final json = jsonEncode({
+      'teacher': {
+        'name': teacherName,
+        'school': school,
+        'subject': subject,
+        'year': schoolYear,
+      },
+      'weights': {for (final c in criteria) c.key: c.max},
+      'timetable': timetable.map((s) => s.toJson()).toList(),
+    });
+    _queue = _queue.then((_) => st.saveSettings(json)).catchError((_) {});
+  }
+
+  void _applySettings(Map<String, dynamic> j) {
+    final t = (j['teacher'] as Map?)?.cast<String, dynamic>();
+    teacherName = (t?['name'] as String?) ?? '';
+    school = (t?['school'] as String?) ?? '';
+    subject = (t?['subject'] as String?) ?? '';
+    schoolYear = (t?['year'] as String?) ?? '';
+    final w = (j['weights'] as Map?)
+        ?.map((k, v) => MapEntry(k as String, (v as num).toDouble()));
+    if (w != null) _rebuildCriteria(w);
+    timetable
+      ..clear()
+      ..addAll(((j['timetable'] as List?) ?? [])
+          .map((e) => Slot.fromJson(e as Map<String, dynamic>)));
+  }
+
+  void _rebuildCriteria(Map<String, double> w) {
+    criteria = defaultCriteria
+        .map((c) => Criterion(c.key, c.name, w[c.key] ?? c.max, c.kind,
+            step: c.step))
+        .toList();
+  }
+
   Future<void> load() async {
     final st = storage;
     if (st != null) {
@@ -38,6 +84,12 @@ class AppState extends ChangeNotifier {
       classes
         ..clear()
         ..addAll(list);
+      final raw = await st.loadSettings();
+      if (raw != null) {
+        try {
+          _applySettings(jsonDecode(raw) as Map<String, dynamic>);
+        } catch (_) {}
+      }
     }
     loaded = true;
     notifyListeners();
@@ -45,46 +97,144 @@ class AppState extends ChangeNotifier {
 
   double get totalWeight => criteria.fold(0.0, (s, c) => s + c.max);
 
+  // ---------- صفحة الأستاذ ----------
+
+  void updateTeacher({
+    required String name,
+    required String schoolName,
+    required String subjectName,
+    required String year,
+  }) {
+    teacherName = name.trim();
+    school = schoolName.trim();
+    subject = subjectName.trim();
+    schoolYear = year.trim();
+    _persistSettings();
+    notifyListeners();
+  }
+
+  /// يغيّر أوزان المعايير. يرفض إذا لم يكن المجموع 20
+  bool setWeights(Map<String, double> w) {
+    var sum = 0.0;
+    for (final c in defaultCriteria) {
+      final v = w[c.key] ?? c.max;
+      if (v < 0) return false;
+      sum += v;
+    }
+    if ((sum - kTotalPoints).abs() > 0.001) return false;
+    _rebuildCriteria(w);
+    _persistSettings();
+    notifyListeners();
+    return true;
+  }
+
+  void addSlot(Slot s) {
+    timetable.add(s);
+    _persistSettings();
+    notifyListeners();
+  }
+
+  void removeSlot(Slot s) {
+    timetable.remove(s);
+    _persistSettings();
+    notifyListeners();
+  }
+
   // ---------- الأقسام ----------
 
-  SchoolClass addClass(String name) {
-    final c = SchoolClass(id: _newId(), name: name.trim());
+  SchoolClass? classById(String id) {
+    for (final c in classes) {
+      if (c.id == id) return c;
+    }
+    return null;
+  }
+
+  SchoolClass? findClass(int level, int number) {
+    for (final c in classes) {
+      if (c.level == level && c.number == number) return c;
+    }
+    return null;
+  }
+
+  /// أصغر رقم غير مستعمل في المستوى، أو null إذا اكتمل (20 قسما)
+  int? nextNumber(int level) {
+    for (var n = 1; n <= kMaxClassesPerLevel; n++) {
+      if (findClass(level, n) == null) return n;
+    }
+    return null;
+  }
+
+  SchoolClass _create(int level, int number) {
+    final c = SchoolClass(id: _newId(), level: level, number: number);
     classes.add(c);
-    classes.sort((a, b) => a.name.compareTo(b.name));
+    classes.sort(compareClasses);
     _persist(c);
+    return c;
+  }
+
+  /// ينشئ القسم التالي في المستوى (مثلا 2م3 بعد 2م2)
+  SchoolClass? addClass(int level) {
+    final n = nextNumber(level);
+    if (n == null) return null;
+    final c = _create(level, n);
     notifyListeners();
     return c;
   }
 
-  void renameClass(SchoolClass c, String name) {
-    c.name = name.trim();
-    classes.sort((a, b) => a.name.compareTo(b.name));
-    _persist(c);
+  SchoolClass ensureClass(int level, int number) {
+    final ex = findClass(level, number);
+    if (ex != null) return ex;
+    final c = _create(level, number);
     notifyListeners();
+    return c;
   }
 
   void deleteClass(SchoolClass c) {
     classes.remove(c);
+    timetable.removeWhere((s) => s.classId == c.id);
     final st = storage;
     if (st != null) {
       _queue = _queue.then((_) => st.delete(c)).catchError((_) {});
     }
+    _persistSettings();
     notifyListeners();
   }
 
   // ---------- التلاميذ ----------
 
+  Student newStudent(String last, String first, int g) => Student(
+        id: _newId(),
+        lastName: last.trim(),
+        firstName: first.trim(),
+        group: g,
+      );
+
   Student addStudent(SchoolClass c, String last, String first, int g) {
-    final s = Student(
-      id: _newId(),
-      lastName: last.trim(),
-      firstName: first.trim(),
-      group: g,
-    );
+    final s = newStudent(last, first, g);
     c.students.add(s);
     _persist(c);
     notifyListeners();
     return s;
+  }
+
+  void addStudentsBatch(SchoolClass c, List<Student> list) {
+    c.students.addAll(list);
+    _persist(c);
+    notifyListeners();
+  }
+
+  void updateStudent(SchoolClass c, Student s, String last, String first) {
+    s.lastName = last.trim();
+    s.firstName = first.trim();
+    _persist(c);
+    notifyListeners();
+  }
+
+  void setNote(SchoolClass c, Student s, String? note) {
+    final v = note?.trim();
+    s.note = (v == null || v.isEmpty) ? null : v;
+    _persist(c);
+    notifyListeners();
   }
 
   /// تلميذ لم يعد يزاول دراسته: يُحذف مع كل تسجيلاته

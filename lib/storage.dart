@@ -32,7 +32,7 @@ class Storage {
         }
       }
     }
-    out.sort((a, b) => a.name.compareTo(b.name));
+    out.sort(compareClasses);
     return out;
   }
 
@@ -48,5 +48,19 @@ class Storage {
     final d = await _root();
     final f = File('${d.path}/${c.id}.json');
     if (await f.exists()) await f.delete();
+  }
+
+  Future<String?> loadSettings() async {
+    final d = await _root();
+    final f = File('${d.path}/settings.cfg');
+    if (!await f.exists()) return null;
+    return f.readAsString();
+  }
+
+  Future<void> saveSettings(String json) async {
+    final d = await _root();
+    final tmp = File('${d.path}/settings.tmp');
+    await tmp.writeAsString(json, flush: true);
+    await tmp.rename('${d.path}/settings.cfg');
   }
 }

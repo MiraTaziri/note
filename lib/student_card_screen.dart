@@ -20,7 +20,8 @@ class StudentCardScreen extends StatelessWidget {
   Criterion _crit(String key) =>
       state.criteria.firstWhere((c) => c.key == key);
 
-  Future<void> _editGraded(BuildContext context, Criterion c, int y, int m) async {
+  Future<void> _editGraded(
+      BuildContext context, Criterion c, int y, int m) async {
     final text = await askText(
       context,
       title: '${c.name} (من ${fmt(c.max)})',
@@ -28,9 +29,20 @@ class StudentCardScreen extends StatelessWidget {
       keyboard: const TextInputType.numberWithOptions(decimal: true),
     );
     if (text == null) return;
-    final v = double.tryParse(text.replaceAll(',', '.'));
+    final v = double.tryParse(normDigits(text).replaceAll(',', '.'));
     if (v == null) return;
     state.setGraded(cls, student, c, y, m, v.clamp(0.0, c.max).toDouble());
+  }
+
+  Future<void> _editNote(BuildContext context) async {
+    final text = await askText(
+      context,
+      title: 'ملاحظة / حالة خاصة',
+      hint: 'مثال: ربو مزمن، مقعده في الصف الأول',
+      initial: student.note ?? '',
+    );
+    if (text == null) return;
+    state.setNote(cls, student, text);
   }
 
   @override
@@ -41,6 +53,7 @@ class StudentCardScreen extends StatelessWidget {
       builder: (context, _) {
         final total = state.totalOf(cls, student, year: d.year, month: d.month);
         final events = state.eventsOf(cls, student, d.year, d.month);
+        final note = student.note;
         return Scaffold(
           appBar: AppBar(title: Text(student.fullName)),
           body: ListView(
@@ -51,7 +64,7 @@ class StudentCardScreen extends StatelessWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('${monthNames[d.month - 1]} ${d.year}'),
+                    Text('${monthNames[d.month - 1]} ${d.year} · فوج ${student.group}'),
                     Text(
                       '${fmt(total)} / ${fmt(state.totalWeight)}',
                       style: const TextStyle(
@@ -60,6 +73,20 @@ class StudentCardScreen extends StatelessWidget {
                   ],
                 ),
               ),
+              Card(
+                margin: const EdgeInsets.symmetric(horizontal: 12),
+                child: ListTile(
+                  dense: true,
+                  title: const Text('ملاحظة / حالة خاصة'),
+                  subtitle: Text(
+                      (note == null || note.isEmpty) ? 'لا توجد' : note),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.edit_outlined),
+                    onPressed: () => _editNote(context),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
               for (final c in state.criteria) _criterionRow(context, c, d),
               const Divider(height: 32),
               Padding(
